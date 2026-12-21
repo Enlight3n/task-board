@@ -21,6 +21,9 @@
     draftTitle: '',
     draftDetail: '',
     draftTags: [],
+    draftBaseline: null,
+    confirmDiscardOpen: false,
+    pendingDrawerAction: null,
 
     archiveQuery: '',
     selectedHistoryKey: null,
@@ -407,6 +410,47 @@
 
   /* ==================== 3. 单一左侧抽屉（新建 / 详情 / 归档 / 回退） ==================== */
 
+  function snapshotDraftBaseline() {
+    return {
+      section: uiState.draftSection,
+      polish: uiState.draftPolish,
+      title: uiState.draftTitle,
+      detail: uiState.draftDetail,
+      tags: uiState.draftTags.slice()
+    };
+  }
+
+  function areTagListsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function isDrawerDraftDirty() {
+    if (uiState.drawerMode !== 'create' && uiState.drawerMode !== 'detail') return false;
+    var base = uiState.draftBaseline;
+    if (!base) return false;
+
+    var tagInp = document.getElementById('drawerNewTagInput');
+    if (tagInp && tagInp.value.trim()) return true;
+
+    if (uiState.draftSection !== base.section) return true;
+    if (uiState.draftPolish !== base.polish) return true;
+    if (!areTagListsEqual(uiState.draftTags, base.tags)) return true;
+
+    if (uiState.drawerMode === 'create') {
+      return Boolean(uiState.draftTitle.trim() || uiState.draftDetail.trim());
+    }
+    return uiState.draftTitle.trim() !== base.title.trim() || uiState.draftDetail !== base.detail;
+  }
+
+  function clearDiscardConfirm() {
+    uiState.confirmDiscardOpen = false;
+    uiState.pendingDrawerAction = null;
+  }
+
   function openCreateDrawer(defaultSection, prefillTitle, defaultPrimaryTag) {
     uiState.drawerMode = 'create';
     uiState.editingId = null;
@@ -420,6 +464,8 @@
       tags.unshift(defaultPrimaryTag);
     }
     uiState.draftTags = tags;
+    uiState.draftBaseline = snapshotDraftBaseline();
+    clearDiscardConfirm();
     renderDrawer();
     var inp = document.getElementById('drawerTitleInput');
     if (inp) inp.focus();
@@ -435,18 +481,24 @@
     uiState.draftTitle = found.item.text;
     uiState.draftDetail = found.item.detail || '';
     uiState.draftTags = (found.item.tags || []).slice();
+    uiState.draftBaseline = snapshotDraftBaseline();
+    clearDiscardConfirm();
     renderDrawer();
   }
 
   function openArchiveDrawer() {
     uiState.drawerMode = 'archive';
     uiState.archiveQuery = '';
+    uiState.draftBaseline = null;
+    clearDiscardConfirm();
     renderDrawer();
   }
 
   function openRevertDrawer() {
     uiState.drawerMode = 'revert';
     uiState.selectedHistoryKey = null;
+    uiState.draftBaseline = null;
+    clearDiscardConfirm();
     renderDrawer();
     Store.loadVersionHistory();
   }
@@ -454,7 +506,63 @@
   function closeDrawer() {
     uiState.drawerMode = null;
     uiState.editingId = null;
+    uiState.draftBaseline = null;
+    clearDiscardConfirm();
     renderDrawer();
+  }
+
+  function requestCloseDrawer(onProceed) {
+    if (!uiState.drawerMode) return true;
+    if (isDrawerDraftDirty()) {
+      uiState.confirmDiscardOpen = true;
+      uiState.pendingDrawerAction = typeof onProceed === 'function' ? onProceed : null;
+      renderDrawerFooter();
+      return false;
+    }
+    if (typeof onProceed === 'function') onProceed();
+    else closeDrawer();
+    return true;
+  }
+
+  function renderDrawerFooter() {
+    var footerEl = document.getElementById('drawerFooter');
+    if (!footerEl) return;
+
+    if (uiState.drawerMode !== 'create' && uiState.drawerMode !== 'detail') {
+      footerEl.classList.remove('is-confirming');
+      return;
+    }
+
+    if (uiState.confirmDiscardOpen) {
+      footerEl.classList.add('is-confirming');
+      footerEl.innerHTML =
+        '<span class="drawer-discard-msg">有未保存修改</span>' +
+        '<div style="display:flex;gap:6px;flex-shrink:0;">' +
+          '<button type="button" class="btn-danger-ghost" data-action="drawer-confirm-discard">放弃</button>' +
+          '<button type="button" class="btn-ghost" data-action="drawer-cancel-discard">继续编辑</button>' +
+          '<button type="button" class="btn-primary" data-action="save-drawer">保存</button>' +
+        '</div>';
+      return;
+    }
+
+    footerEl.classList.remove('is-confirming');
+    var isCreate = uiState.drawerMode === 'create';
+    var existingFound = !isCreate ? Store.findItemById(uiState.editingId) : null;
+    var isEditingDone = existingFound && existingFound.section === 'done';
+
+    footerEl.innerHTML = isCreate
+      ? '<div></div><div style="display:flex;gap:8px;">' +
+          '<button type="button" class="btn-ghost" data-action="close-drawer">取消</button>' +
+          '<button type="button" class="btn-primary" data-action="save-drawer">保存</button>' +
+        '</div>'
+      : '<div style="display:flex;gap:6px;">' +
+          '<button type="button" class="btn-danger-ghost hold-btn" data-hold-action="drawer-delete" title="长按删除"><span>删除</span></button>' +
+          '<button type="button" class="btn-outline" data-action="copy-idea" data-id="' + escHtml(uiState.editingId) + '" title="复制给 AI">📋 复制</button>' +
+          (!isEditingDone
+            ? '<button type="button" class="btn-outline" data-action="drawer-mark-done">✓ 完成</button>'
+            : '<button type="button" class="btn-outline" data-action="drawer-reopen">恢复至 Next</button>') +
+        '</div>' +
+        '<button type="button" class="btn-primary" data-action="save-drawer">保存</button>';
   }
 
   function renderDedupHitsHtml(hits) {
@@ -570,23 +678,12 @@
           '</div>' +
         '</div>';
 
-      footerEl.innerHTML = isCreate
-        ? '<div></div><div style="display:flex;gap:8px;">' +
-            '<button type="button" class="btn-ghost" data-action="close-drawer">取消</button>' +
-            '<button type="button" class="btn-primary" data-action="save-drawer">保存</button>' +
-          '</div>'
-        : '<div style="display:flex;gap:6px;">' +
-            '<button type="button" class="btn-danger-ghost hold-btn" data-hold-action="drawer-delete" title="长按删除"><span>删除</span></button>' +
-            '<button type="button" class="btn-outline" data-action="copy-idea" data-id="' + escHtml(uiState.editingId) + '" title="复制给 AI">📋 复制</button>' +
-            (!isEditingDone
-              ? '<button type="button" class="btn-outline" data-action="drawer-mark-done">✓ 完成</button>'
-              : '<button type="button" class="btn-outline" data-action="drawer-reopen">恢复至 Next</button>') +
-          '</div>' +
-          '<button type="button" class="btn-primary" data-action="save-drawer">保存</button>';
-
+      renderDrawerFooter();
       bindDrawerEditorInputs();
       return;
     }
+
+    footerEl.classList.remove('is-confirming');
 
     if (uiState.drawerMode === 'archive') {
       var doneList = s.board.done || [];
@@ -756,6 +853,10 @@
     if (titleInp) {
       titleInp.addEventListener('input', function () {
         uiState.draftTitle = titleInp.value;
+        if (uiState.confirmDiscardOpen) {
+          clearDiscardConfirm();
+          renderDrawerFooter();
+        }
         var hits = Dedup.findSimilarIdeas(uiState.draftTitle, Store.state.board, uiState.editingId, 4);
         var box = document.getElementById('drawerDedupContainer');
         if (box) box.innerHTML = renderDedupHitsHtml(hits);
@@ -771,6 +872,10 @@
     if (detailInp) {
       detailInp.addEventListener('input', function () {
         uiState.draftDetail = detailInp.value;
+        if (uiState.confirmDiscardOpen) {
+          clearDiscardConfirm();
+          renderDrawerFooter();
+        }
       });
       detailInp.addEventListener('keydown', function (e) {
         if (e.key === 'Tab') {
@@ -781,6 +886,10 @@
           detailInp.value = val.slice(0, start) + '  ' + val.slice(end);
           detailInp.selectionStart = detailInp.selectionEnd = start + 2;
           uiState.draftDetail = detailInp.value;
+          if (uiState.confirmDiscardOpen) {
+            clearDiscardConfirm();
+            renderDrawerFooter();
+          }
         } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault();
           commitDrawerSave();
@@ -789,6 +898,12 @@
     }
 
     if (tagInp) {
+      tagInp.addEventListener('input', function () {
+        if (uiState.confirmDiscardOpen) {
+          clearDiscardConfirm();
+          renderDrawerFooter();
+        }
+      });
       tagInp.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -796,6 +911,7 @@
           if (clean && uiState.draftTags.indexOf(clean) === -1) {
             uiState.draftTags.push(clean);
           }
+          clearDiscardConfirm();
           tagInp.value = '';
           renderDrawer();
           var nextTagInp = document.getElementById('drawerNewTagInput');
@@ -806,8 +922,13 @@
   }
 
   function commitDrawerSave() {
+    var nextAction = uiState.pendingDrawerAction;
     var rawTitle = uiState.draftTitle.trim();
     if (!rawTitle) {
+      if (uiState.confirmDiscardOpen) {
+        clearDiscardConfirm();
+        renderDrawerFooter();
+      }
       var inp = document.getElementById('drawerTitleInput');
       if (inp) inp.focus();
       return;
@@ -832,7 +953,9 @@
         tags: uiState.draftTags
       });
     }
-    closeDrawer();
+    clearDiscardConfirm();
+    if (typeof nextAction === 'function') nextAction();
+    else closeDrawer();
   }
 
   /* ==================== 4. 居中模态框（冠军 PK / 组内 PK / 设置 / 标签 / 空间） ==================== */
@@ -1346,25 +1469,37 @@
       };
       renderBoard(Store.state);
     } else if (action === 'close-drawer') {
-      closeDrawer();
+      requestCloseDrawer();
+    } else if (action === 'drawer-confirm-discard') {
+      var nextAfterDiscard = uiState.pendingDrawerAction;
+      clearDiscardConfirm();
+      if (typeof nextAfterDiscard === 'function') nextAfterDiscard();
+      else closeDrawer();
+    } else if (action === 'drawer-cancel-discard') {
+      clearDiscardConfirm();
+      renderDrawerFooter();
     } else if (action === 'save-drawer') {
       commitDrawerSave();
     } else if (action === 'set-draft-sec') {
       uiState.draftSection = btn.getAttribute('data-sec');
+      clearDiscardConfirm();
       renderDrawer();
     } else if (action === 'toggle-draft-polish') {
       uiState.draftPolish = !uiState.draftPolish;
+      clearDiscardConfirm();
       renderDrawer();
     } else if (action === 'toggle-draft-tag') {
       var tName = btn.getAttribute('data-tag');
       var idx = uiState.draftTags.indexOf(tName);
       if (idx === -1) uiState.draftTags.push(tName);
       else uiState.draftTags.splice(idx, 1);
+      clearDiscardConfirm();
       renderDrawer();
     } else if (action === 'promote-draft-tag') {
       var pTag = btn.getAttribute('data-tag');
       var rest = uiState.draftTags.filter(function (x) { return x !== pTag; });
       uiState.draftTags = [pTag].concat(rest);
+      clearDiscardConfirm();
       renderDrawer();
     } else if (action === 'toggle-chk-line') {
       event.preventDefault();
@@ -1372,6 +1507,7 @@
       uiState.draftDetail = MD.toggleChecklistLine(uiState.draftDetail, lineIdx);
       if (uiState.drawerMode === 'detail' && uiState.editingId) {
         Store.updateIdea(uiState.editingId, { detail: uiState.draftDetail });
+        if (uiState.draftBaseline) uiState.draftBaseline.detail = uiState.draftDetail;
       }
       renderDrawer();
     } else if (action === 'drawer-mark-done') {
@@ -1381,7 +1517,12 @@
       if (uiState.editingId) Store.moveIdeaSection(uiState.editingId, 'pool');
       closeDrawer();
     } else if (action === 'jump-dedup') {
-      openDetailDrawer(btn.getAttribute('data-id'));
+      var jumpId = btn.getAttribute('data-id');
+      if (uiState.drawerMode === 'create' || uiState.drawerMode === 'detail') {
+        requestCloseDrawer(function () { openDetailDrawer(jumpId); });
+      } else {
+        openDetailDrawer(jumpId);
+      }
     } else if (action === 'preview-history') {
       var hkey = btn.getAttribute('data-hkey');
       if (uiState.selectedHistoryKey === hkey) {
@@ -1820,8 +1961,14 @@
       openCreateDrawer(sec, '', sec === 'todo' ? null : Store.state.selectedGroup);
     });
 
-    document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
-    document.getElementById('btnDrawerCloseX').addEventListener('click', closeDrawer);
+    document.getElementById('drawerBackdrop').addEventListener('click', function () { requestCloseDrawer(); });
+    document.getElementById('btnDrawerCloseX').addEventListener('click', function () { requestCloseDrawer(); });
+    window.addEventListener('beforeunload', function (e) {
+      if (isDrawerDraftDirty()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
 
     document.getElementById('btnUndoNow').addEventListener('click', function () {
       Store.performUndo();
@@ -1921,7 +2068,15 @@
 
       if (e.key === 'Escape') {
         if (uiState.activeModal) { closeModal(); return; }
-        if (uiState.drawerMode) { closeDrawer(); return; }
+        if (uiState.drawerMode) {
+          if (uiState.confirmDiscardOpen) {
+            clearDiscardConfirm();
+            renderDrawerFooter();
+          } else {
+            requestCloseDrawer();
+          }
+          return;
+        }
         if (document.activeElement === searchInp && searchInp.value) {
           searchInp.value = '';
           Store.state.searchQuery = '';
