@@ -1181,6 +1181,37 @@
     return { ok: true, ws: ws };
   }
 
+  async function renameWorkspace(wsId, newName) {
+    var cleanName = String(newName || '').trim();
+    if (!cleanName) return { ok: false, error: '请输入工作空间名称' };
+
+    var target = null;
+    for (var i = 0; i < state.workspaces.length; i++) {
+      if (state.workspaces[i].id === wsId) {
+        target = state.workspaces[i];
+        break;
+      }
+    }
+    if (!target) return { ok: false, error: '工作空间不存在' };
+    if (target.name === cleanName) return { ok: true, ws: target, unchanged: true };
+
+    target.name = cleanName;
+    saveWorkspacesList();
+    emitChange();
+
+    if (hasGitHubCredentials()) {
+      state.syncState = 'syncing';
+      state.syncMessage = '同步空间...';
+      emitChange();
+
+      var regRes = await syncWorkspacesRegistry();
+      if (!regRes.ok) return { ok: false, ws: target, error: regRes.error };
+      updateSyncIndicatorIdle();
+      emitChange();
+    }
+    return { ok: true, ws: target };
+  }
+
   async function removeWorkspace(wsId) {
     if (state.workspaces.length <= 1) return { ok: false, error: '至少保留一个工作空间' };
     var wasActive = state.activeWorkspaceId === wsId;
@@ -1262,6 +1293,7 @@
     getActiveWorkspace: getActiveWorkspace,
     switchWorkspace: switchWorkspace,
     addWorkspace: addWorkspace,
+    renameWorkspace: renameWorkspace,
     removeWorkspace: removeWorkspace,
     collectAllTags: collectAllTags,
     UNGROUPED_KEY: UNGROUPED_KEY,

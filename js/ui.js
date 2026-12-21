@@ -1028,12 +1028,13 @@
         '<div style="display:flex;flex-direction:column;gap:6px;">' +
           s.workspaces.map(function (ws) {
             var isCur = ws.id === s.activeWorkspaceId;
-            return '<div class="archive-card" style="flex-direction:row;align-items:center;justify-content:space-between;">' +
-              '<div>' +
-                '<span style="font-weight:600;">' + escHtml(ws.name) + '</span>' +
-                '<span class="count-muted" style="margin-left:8px;">' + escHtml(ws.path) + '</span>' +
+            return '<div class="archive-card" style="flex-direction:row;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">' +
+                '<input type="text" class="text-input" style="height:27px;flex:1;min-width:80px;" data-ws-rename-id="' + escHtml(ws.id) + '" value="' + escHtml(ws.name) + '" />' +
+                '<span class="count-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;" title="' + escHtml(ws.path) + '">' + escHtml(ws.path) + '</span>' +
               '</div>' +
-              '<div style="display:flex;gap:6px;">' +
+              '<div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">' +
+                '<button type="button" class="btn-outline" style="height:25px;" data-action="rename-ws" data-ws-id="' + escHtml(ws.id) + '">改名</button>' +
                 (!isCur ? '<button type="button" class="btn-outline" style="height:25px;" data-action="switch-ws" data-ws-id="' + escHtml(ws.id) + '">切换</button>' : '<span class="count-muted">当前</span>') +
                 (s.workspaces.length > 1 ? '<button type="button" class="btn-danger-ghost hold-btn" style="height:25px;padding:0 8px;" data-hold-action="remove-ws" data-ws-id="' + escHtml(ws.id) + '" title="长按移除"><span>移除</span></button>' : '') +
               '</div>' +
@@ -1169,6 +1170,24 @@
       if (uiState.activeModal === 'workspaces') renderModal();
     } else if (action === 'open-ws-modal') {
       openModal('workspaces');
+    } else if (action === 'rename-ws') {
+      var rWsId = btn.getAttribute('data-ws-id');
+      var rInp = document.querySelector('[data-ws-rename-id="' + rWsId + '"]');
+      var rErrEl = document.getElementById('newWsError');
+      if (!rInp || !rInp.value.trim()) {
+        if (rErrEl) rErrEl.textContent = '请输入工作空间名称';
+        if (rInp) rInp.focus();
+        return;
+      }
+      btn.disabled = true;
+      if (rErrEl) rErrEl.textContent = '';
+      var renameRes = await Store.renameWorkspace(rWsId, rInp.value.trim());
+      btn.disabled = false;
+      if (renameRes && renameRes.ok) {
+        renderModal();
+      } else if (rErrEl) {
+        rErrEl.textContent = (renameRes && renameRes.error) || '改名失败';
+      }
     } else if (action === 'create-ws') {
       var nameInp = document.getElementById('newWsName');
       var pathInp = document.getElementById('newWsPath');
