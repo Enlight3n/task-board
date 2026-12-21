@@ -1,5 +1,5 @@
 /* 灵光库 v3 · js/ui.js
- * 主从三段式看板（进行中 | 标签组 | 组内排序）、主标签高亮配色、冠军/组内双模式 PK、长按蓄力拖拽与长按防误触
+ * 主从三段式看板（Now | 组内排序 | 标签组）、主标签高亮配色、冠军/组内双模式 PK、长按蓄力拖拽与长按防误触
  */
 (function (root) {
   'use strict';
@@ -249,8 +249,10 @@
     var headTitle = head ? escHtml(head.text) : '';
     var polishDot = head && head.polish ? '<span class="card-polish-dot"></span>' : '';
 
+    var titleAttr = group.isUngrouped ? ' title="固定末尾，不可拖拽排序"' : '';
+
     return (
-      '<article class="group-card' + (isActive ? ' active' : '') + '" data-drag-kind="group" data-group-key="' + escHtml(group.key) + '" data-group-sec="' + sec + '">' +
+      '<article class="group-card' + (isActive ? ' active' : '') + '" data-drag-kind="group" data-group-key="' + escHtml(group.key) + '" data-group-sec="' + sec + '"' + titleAttr + '>' +
         '<div class="group-card-head">' +
           '<div class="group-card-head-left">' +
             badgeHtml +
@@ -314,7 +316,7 @@
     var rightQuick = document.getElementById('quickbox-right');
     if (rightQuick) rightQuick.classList.toggle('open', Boolean(uiState.openQuickAddCols.right));
 
-    // 3. 中列：主标签组列表
+    // 3. 右列：主标签组列表
     var groups = Store.getGroupedItems(activeSec, filterFn);
     var activeGroupKey = s.selectedGroup;
     var hasActive = groups.some(function (g) { return g.key === activeGroupKey; });
@@ -341,7 +343,7 @@
       }
     }
 
-    // 4. 右列：当前选中组内列表
+    // 4. 中列：当前选中组内列表
     var mdGrid = document.getElementById('masterDetailGrid');
     if (mdGrid) mdGrid.classList.toggle('mobile-drill-in', Boolean(s.mobileDrillIn && activeGroupKey));
 
@@ -403,7 +405,7 @@
     }
   }
 
-  /* ==================== 3. 单一右侧抽屉（新建 / 详情 / 归档 / 回退） ==================== */
+  /* ==================== 3. 单一左侧抽屉（新建 / 详情 / 归档 / 回退） ==================== */
 
   function openCreateDrawer(defaultSection, prefillTitle, defaultPrimaryTag) {
     uiState.drawerMode = 'create';
@@ -1572,8 +1574,9 @@
         }
 
         var overCard = node.closest('.idea-card');
-        if (overCard && !overCard.classList.contains('drag-ghost') && overCard.getAttribute('data-card-id') !== drag.cardId) {
+        if (overCard && !overCard.classList.contains('drag-ghost')) {
           var oId = overCard.getAttribute('data-card-id');
+          if (oId === drag.cardId) return;
           var oSec = overCard.getAttribute('data-card-sec');
           var oGroup = overCard.getAttribute('data-card-group');
           var oRect = overCard.getBoundingClientRect();
@@ -1581,6 +1584,24 @@
           overCard.classList.add(isAbove ? 'drop-above' : 'drop-below');
           drag.dropTarget = { type: 'card', targetId: oId, targetSec: oSec, targetGroup: oGroup, insertBefore: isAbove };
           return;
+        }
+
+        var detailPane = node.closest('#groupDetailPane');
+        if (detailPane) {
+          var detailSec = Store.state.rightTab === 'ice' ? 'ice' : 'pool';
+          var detailGroup = Store.state.selectedGroup;
+          if (detailSec !== drag.fromSec || (detailGroup && detailGroup !== drag.fromGroup)) {
+            detailPane.classList.add('drag-over-col');
+            drag.dropTarget = detailGroup
+              ? { type: 'group-move', targetSec: detailSec, targetGroup: detailGroup }
+              : { type: 'col-end', targetSec: detailSec };
+            return;
+          }
+          if (node.closest('#list-group-items')) {
+            detailPane.classList.add('drag-over-col');
+            drag.dropTarget = { type: 'col-end', targetSec: detailSec };
+            return;
+          }
         }
 
         var todoCol = node.closest('#col-todo');
