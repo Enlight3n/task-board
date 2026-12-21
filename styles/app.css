@@ -422,12 +422,11 @@ button {
   font-weight: 600;
 }
 
-/* ==================== 3. 主工作区：左对齐控宽 + [Now | 组内 | 标签组] ==================== */
+/* ==================== 3. 主工作区：铺满视口 + [Now | 组内 | 标签组] ==================== */
 .board {
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: 1120px;
   display: grid;
   grid-template-columns: minmax(260px, 31%) minmax(0, 1fr);
   gap: 14px;
@@ -1473,7 +1472,6 @@ button {
     display: flex;
   }
   .board {
-    max-width: none;
     grid-template-columns: 1fr;
     padding: 10px 12px 64px;
   }
