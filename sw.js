@@ -1,4 +1,4 @@
-var CACHE_NAME = 'idea-pool-v5';
+var CACHE_NAME = 'idea-pool-v6';
 var ASSETS = [
   './index.html',
   './styles/tokens.css',

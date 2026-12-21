@@ -1716,9 +1716,6 @@
 
     document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
     document.getElementById('btnDrawerCloseX').addEventListener('click', closeDrawer);
-    document.getElementById('modalBackdrop').addEventListener('click', function (e) {
-      if (e.target === e.currentTarget) closeModal();
-    });
 
     document.getElementById('btnUndoNow').addEventListener('click', function () {
       Store.performUndo();
