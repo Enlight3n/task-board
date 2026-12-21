@@ -1042,9 +1042,10 @@
         '</div>' +
         '<div style="padding-top:10px;border-top:1px solid var(--border-hairline);display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">' +
           '<div><span class="field-label">名称</span><input id="newWsName" type="text" class="text-input" placeholder="如 工作区" /></div>' +
-          '<div><span class="field-label">文件夹或 .md 路径</span><input id="newWsPath" type="text" class="text-input" placeholder="如 ideas/ 或 IDEAS.md" /></div>' +
+          '<div><span class="field-label">目录路径</span><input id="newWsPath" type="text" class="text-input" placeholder="如 tasks（留空同名）" /></div>' +
           '<button type="button" class="btn-primary" style="height:34px;" data-action="create-ws">＋ 新建</button>' +
-        '</div>';
+        '</div>' +
+        '<div id="newWsError" style="font-size:12px;color:var(--danger, #e5484d);min-height:16px;"></div>';
     }
   }
 
@@ -1098,7 +1099,8 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = ws.path || 'IDEAS.md';
+    var dlName = ws.path || 'IDEAS.md';
+    a.download = /\.md$/i.test(dlName) ? dlName : (dlName.replace(/\/+$/, '') + '.md');
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1137,7 +1139,7 @@
       if (uiState.editingId) Store.deleteIdea(uiState.editingId);
       closeDrawer();
     } else if (action === 'remove-ws') {
-      Store.removeWorkspace(btn.getAttribute('data-ws-id'));
+      await Store.removeWorkspace(btn.getAttribute('data-ws-id'));
       renderModal();
     } else if (action === 'revert-unsynced') {
       Store.revertUnsyncedChanges();
@@ -1170,9 +1172,20 @@
     } else if (action === 'create-ws') {
       var nameInp = document.getElementById('newWsName');
       var pathInp = document.getElementById('newWsPath');
-      if (nameInp && nameInp.value.trim()) {
-        Store.addWorkspace(nameInp.value.trim(), pathInp ? pathInp.value.trim() : '');
+      var errEl = document.getElementById('newWsError');
+      if (!nameInp || !nameInp.value.trim()) {
+        if (errEl) errEl.textContent = '请输入工作空间名称';
+        if (nameInp) nameInp.focus();
+        return;
+      }
+      btn.disabled = true;
+      if (errEl) errEl.textContent = '';
+      var createRes = await Store.addWorkspace(nameInp.value.trim(), pathInp ? pathInp.value.trim() : '');
+      btn.disabled = false;
+      if (createRes && createRes.ok) {
         closeModal();
+      } else if (errEl) {
+        errEl.textContent = (createRes && createRes.error) || '新建失败';
       }
     } else if (action === 'clear-filters') {
       Store.clearAllFilters();

@@ -254,6 +254,8 @@
     }
     safeSetStorage('gh_path', ws.path);
     state.fileSha = safeGetStorage(pfx + '_sha', '');
+    state.folderShas = {};
+    state.folderBaselines = {};
     state.syncedBaselineMd = baselineMd;
     state.isDirty = savedMd !== baselineMd;
     state.localHistory = loadLocalHistory(ws.path);
@@ -482,8 +484,9 @@
     }
   }
 
-  async function syncNow(isAuto) {
+  async function syncNow(isAuto, opts) {
     clearAutoSyncTimers();
+    var skipManifestPull = Boolean(opts && opts.skipManifestPull);
     var ws = getActiveWorkspace();
     var pfx = storageKeyPrefix(ws.path);
     var currentMd = MD.toMarkdown(state.board);
@@ -505,7 +508,7 @@
     emitChange();
 
     try {
-      if (!state.isDirty) {
+      if (!state.isDirty && !skipManifestPull) {
         var switched = await syncRemoteWorkspacesManifest();
         if (switched) {
           ws = getActiveWorkspace();
@@ -1089,27 +1092,21 @@
   /* ==================== 多工作空间切换与创建 ==================== */
 
 
-  async function pullWorkspacesRegistryIfPresent() {
-    if (!hasGitHubCredentials()) return;
-    try {
-      var pulled = await Sync.pullFile(state.ghConfig, 'workspaces.json');
-      if (pulled.exists && pulled.content.trim()) {
-        var remoteList = JSON.parse(pulled.content);
-        if (Array.isArray(remoteList) && remoteList.length > 0) {
-          state.workspaces = remoteList;
-          saveWorkspacesList();
-          if (!state.workspaces.some(function (w) { return w.id === state.activeWorkspaceId; })) {
-            state.activeWorkspaceId = state.workspaces[0].id;
-            loadWorkspaceBoard(state.workspaces[0]);
-          }
-          emitChange();
-        }
-      }
-    } catch (_) {}
+  function normalizeWorkspacePath(cleanName, rawPath) {
+    var path = String(rawPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!path) {
+      return cleanName.replace(/[\\/:*?"<>|]+/g, '_').replace(/^\/+|\/+$/g, '');
+    }
+    if (/\.md$/i.test(path)) {
+      var trimmed = path.replace(/\/+$/, '');
+      if (trimmed === '.md' || /\/\.md$/i.test(trimmed)) return '';
+      return trimmed;
+    }
+    return Sync.normalizeFolderPath(path);
   }
 
   async function syncWorkspacesRegistry() {
-    if (!hasGitHubCredentials()) return;
+    if (!hasGitHubCredentials()) return { ok: true };
     try {
       await Sync.pushRawTextFile(
         state.ghConfig,
@@ -1117,7 +1114,21 @@
         JSON.stringify(state.workspaces, null, 2) + '\n',
         'sync: 更新多工作空间目录 workspaces.json'
       );
-    } catch (_) {}
+      return { ok: true };
+    } catch (err) {
+      var msg = (err && err.message) ? err.message : '更新 workspaces.json 失败';
+      state.syncState = 'error';
+      state.syncMessage = msg;
+      emitChange();
+      return { ok: false, error: msg };
+    }
+  }
+
+  function activateWorkspaceLocal(target) {
+    state.activeWorkspaceId = target.id;
+    safeSetStorage('ideapool_v2_active_ws', target.id);
+    loadWorkspaceBoard(target);
+    emitChange();
   }
 
   function switchWorkspace(wsId) {
@@ -1127,29 +1138,24 @@
     }
     if (!target || target.id === state.activeWorkspaceId) return;
 
-    state.activeWorkspaceId = target.id;
-    safeSetStorage('ideapool_v2_active_ws', target.id);
-    loadWorkspaceBoard(target);
-    emitChange();
+    activateWorkspaceLocal(target);
 
     if (hasGitHubCredentials() && !state.isDirty) {
-      pullWorkspacesRegistryIfPresent().then(function () { syncNow(true); });
+      syncNow(true);
     }
   }
 
-  function addWorkspace(name, fileName) {
+  async function addWorkspace(name, rawPath) {
     var cleanName = String(name || '').trim();
-    if (!cleanName) return null;
-    var path = String(fileName || '').trim();
-    if (!path) {
-      path = cleanName.toUpperCase().replace(/[^A-Z0-9\u4e00-\u9fa5_-]+/g, '_') + '.md';
-    }
-    if (!/\.md$/i.test(path)) path += '.md';
+    if (!cleanName) return { ok: false, error: '请输入工作空间名称' };
+
+    var path = normalizeWorkspacePath(cleanName, rawPath);
+    if (!path) return { ok: false, error: '目录或文件路径无效' };
 
     var existing = state.workspaces.find(function (w) { return w.path.toLowerCase() === path.toLowerCase(); });
     if (existing) {
       switchWorkspace(existing.id);
-      return existing;
+      return { ok: true, ws: existing, existed: true };
     }
 
     var ws = {
@@ -1159,21 +1165,42 @@
     };
     state.workspaces.push(ws);
     saveWorkspacesList();
-    syncWorkspacesRegistry();
-    switchWorkspace(ws.id);
-    return ws;
+    activateWorkspaceLocal(ws);
+
+    if (hasGitHubCredentials()) {
+      state.syncState = 'syncing';
+      state.syncMessage = '同步空间...';
+      emitChange();
+
+      var regRes = await syncWorkspacesRegistry();
+      if (!regRes.ok) {
+        return { ok: false, ws: ws, error: regRes.error };
+      }
+      await syncNow(true, { skipManifestPull: true });
+    }
+    return { ok: true, ws: ws };
   }
 
-  function removeWorkspace(wsId) {
-    if (state.workspaces.length <= 1) return;
+  async function removeWorkspace(wsId) {
+    if (state.workspaces.length <= 1) return { ok: false, error: '至少保留一个工作空间' };
+    var wasActive = state.activeWorkspaceId === wsId;
     state.workspaces = state.workspaces.filter(function (w) { return w.id !== wsId; });
     saveWorkspacesList();
-    syncWorkspacesRegistry();
-    if (state.activeWorkspaceId === wsId) {
-      switchWorkspace(state.workspaces[0].id);
+
+    if (wasActive) {
+      activateWorkspaceLocal(state.workspaces[0]);
     } else {
       emitChange();
     }
+
+    if (hasGitHubCredentials()) {
+      var regRes = await syncWorkspacesRegistry();
+      if (!regRes.ok) return regRes;
+      if (wasActive && !state.isDirty) {
+        await syncNow(true, { skipManifestPull: true });
+      }
+    }
+    return { ok: true };
   }
 
   function updateGitHubConfig(nextCfg) {
