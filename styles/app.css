@@ -784,9 +784,23 @@ button {
   box-shadow: var(--shadow-card-hover);
 }
 .idea-card.dragging,
-.group-card.dragging {
+.group-card.dragging,
+.ws-row.dragging {
   opacity: 0.36;
   border-style: dashed;
+}
+
+.ws-drag-handle {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  color: var(--text-muted);
+  padding: 0 3px;
+  font-size: 14px;
+  line-height: 1;
+}
+.ws-drag-handle:active {
+  cursor: grabbing;
 }
 
 /* 长按蓄力拖拽进度条（420ms 走满才激活拖拽） */
@@ -828,11 +842,13 @@ button {
 
 /* 拖拽落位插入线 */
 .idea-card.drop-above,
-.group-card.drop-above {
+.group-card.drop-above,
+.ws-row.drop-above {
   box-shadow: 0 -2.5px 0 0 var(--accent), var(--shadow-card);
 }
 .idea-card.drop-below,
-.group-card.drop-below {
+.group-card.drop-below,
+.ws-row.drop-below {
   box-shadow: 0 2.5px 0 0 var(--accent), var(--shadow-card);
 }
 

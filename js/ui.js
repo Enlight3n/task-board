@@ -1025,13 +1025,14 @@
           '<span class="drawer-title">工作空间</span>' +
           '<button type="button" class="btn-ghost" data-action="close-modal">✕</button>' +
         '</div>' +
-        '<div style="display:flex;flex-direction:column;gap:6px;">' +
+        '<div id="wsModalList" style="display:flex;flex-direction:column;gap:6px;">' +
           s.workspaces.map(function (ws) {
             var isCur = ws.id === s.activeWorkspaceId;
-            return '<div class="archive-card" style="flex-direction:row;align-items:center;justify-content:space-between;gap:8px;">' +
-              '<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">' +
+            return '<div class="archive-card ws-row" data-ws-row-id="' + escHtml(ws.id) + '" style="flex-direction:row;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">' +
+                '<span class="ws-drag-handle" title="拖拽排序">⠿</span>' +
                 '<input type="text" class="text-input" style="height:27px;flex:1;min-width:80px;" data-ws-rename-id="' + escHtml(ws.id) + '" value="' + escHtml(ws.name) + '" />' +
-                '<span class="count-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;" title="' + escHtml(ws.path) + '">' + escHtml(ws.path) + '</span>' +
+                '<span class="count-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px;" title="' + escHtml(ws.path) + '">' + escHtml(ws.path) + '</span>' +
               '</div>' +
               '<div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">' +
                 '<button type="button" class="btn-outline" style="height:25px;" data-action="rename-ws" data-ws-id="' + escHtml(ws.id) + '">改名</button>' +
@@ -1047,7 +1048,91 @@
           '<button type="button" class="btn-primary" style="height:34px;" data-action="create-ws">＋ 新建</button>' +
         '</div>' +
         '<div id="newWsError" style="font-size:12px;color:var(--danger, #e5484d);min-height:16px;"></div>';
+
+      bindWorkspaceListDrag();
     }
+  }
+
+  function bindWorkspaceListDrag() {
+    var listEl = document.getElementById('wsModalList');
+    if (!listEl) return;
+
+    var drag = null;
+
+    function clearIndicators() {
+      listEl.querySelectorAll('.ws-row.drop-above, .ws-row.drop-below').forEach(function (el) {
+        el.classList.remove('drop-above', 'drop-below');
+      });
+    }
+
+    function cleanup() {
+      if (!drag) return;
+      if (drag.row) drag.row.classList.remove('dragging');
+      clearIndicators();
+      document.body.style.userSelect = '';
+      drag = null;
+    }
+
+    listEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.target.closest('input, button')) return;
+      var row = e.target.closest('.ws-row');
+      if (!row) return;
+
+      e.preventDefault();
+      try { listEl.setPointerCapture(e.pointerId); } catch (_) {}
+      row.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      drag = {
+        pointerId: e.pointerId,
+        draggedId: row.getAttribute('data-ws-row-id'),
+        row: row,
+        targetId: null,
+        insertBefore: true
+      };
+    });
+
+    listEl.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      e.preventDefault();
+      clearIndicators();
+      drag.targetId = null;
+
+      var els = document.elementsFromPoint(e.clientX, e.clientY);
+      for (var i = 0; i < els.length; i++) {
+        var over = els[i].closest && els[i].closest('.ws-row');
+        if (over && over.getAttribute('data-ws-row-id') !== drag.draggedId) {
+          var rect = over.getBoundingClientRect();
+          var above = e.clientY < rect.top + rect.height / 2;
+          over.classList.add(above ? 'drop-above' : 'drop-below');
+          drag.targetId = over.getAttribute('data-ws-row-id');
+          drag.insertBefore = above;
+          return;
+        }
+      }
+    });
+
+    listEl.addEventListener('pointerup', async function (e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      var dId = drag.draggedId;
+      var tId = drag.targetId;
+      var before = drag.insertBefore;
+      cleanup();
+
+      if (tId && tId !== dId) {
+        var res = await Store.reorderWorkspace(dId, tId, before);
+        if (uiState.activeModal === 'workspaces') {
+          if (res && res.ok) {
+            renderModal();
+          } else {
+            var errEl = document.getElementById('newWsError');
+            if (errEl) errEl.textContent = (res && res.error) || '调整顺序失败';
+          }
+        }
+      }
+    });
+
+    listEl.addEventListener('pointercancel', cleanup);
   }
 
   /* ==================== 5. 业务动作处理（点击 & 长按确认） ==================== */

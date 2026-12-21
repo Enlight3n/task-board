@@ -1212,6 +1212,39 @@
     return { ok: true, ws: target };
   }
 
+  async function reorderWorkspace(draggedId, targetId, insertBefore) {
+    if (!draggedId || !targetId || draggedId === targetId) return { ok: true, unchanged: true };
+
+    var fromIdx = state.workspaces.findIndex(function (w) { return w.id === draggedId; });
+    var toIdx = state.workspaces.findIndex(function (w) { return w.id === targetId; });
+    if (fromIdx === -1 || toIdx === -1) return { ok: true, unchanged: true };
+
+    var next = state.workspaces.slice();
+    var moved = next.splice(fromIdx, 1)[0];
+    var nextToIdx = next.findIndex(function (w) { return w.id === targetId; });
+    var insertAt = insertBefore ? nextToIdx : nextToIdx + 1;
+    next.splice(insertAt, 0, moved);
+
+    var sameOrder = next.every(function (w, i) { return w.id === state.workspaces[i].id; });
+    if (sameOrder) return { ok: true, unchanged: true };
+
+    state.workspaces = next;
+    saveWorkspacesList();
+    emitChange();
+
+    if (hasGitHubCredentials()) {
+      state.syncState = 'syncing';
+      state.syncMessage = '同步空间...';
+      emitChange();
+
+      var regRes = await syncWorkspacesRegistry();
+      if (!regRes.ok) return { ok: false, error: regRes.error };
+      updateSyncIndicatorIdle();
+      emitChange();
+    }
+    return { ok: true };
+  }
+
   async function removeWorkspace(wsId) {
     if (state.workspaces.length <= 1) return { ok: false, error: '至少保留一个工作空间' };
     var wasActive = state.activeWorkspaceId === wsId;
@@ -1294,6 +1327,7 @@
     switchWorkspace: switchWorkspace,
     addWorkspace: addWorkspace,
     renameWorkspace: renameWorkspace,
+    reorderWorkspace: reorderWorkspace,
     removeWorkspace: removeWorkspace,
     collectAllTags: collectAllTags,
     UNGROUPED_KEY: UNGROUPED_KEY,
