@@ -1,6 +1,7 @@
-var CACHE_NAME = 'idea-pool-v7';
+var CACHE_NAME = 'idea-pool-v8';
 var ASSETS = [
   './index.html',
+  './favicon.svg',
   './styles/tokens.css',
   './styles/app.css',
   './js/markdown.js',

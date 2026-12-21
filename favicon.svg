@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14b890"/>
+      <stop offset="100%" stop-color="#0a785d"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)"/>
+  <!-- 三栏看板几何块（Now / Next / Later） -->
+  <rect x="13" y="15" width="10" height="34" rx="3.5" fill="#ffffff"/>
+  <rect x="27" y="15" width="10" height="24" rx="3.5" fill="#ffffff" fill-opacity="0.9"/>
+  <rect x="41" y="15" width="10" height="15" rx="3.5" fill="#ffffff" fill-opacity="0.72"/>
+  <!-- 品牌星芒 ✦ -->
+  <path d="M46 36 C46 41.5 46.5 42 52 42 C46.5 42 46 42.5 46 48 C46 42.5 45.5 42 40 42 C45.5 42 46 41.5 46 36 Z" fill="#ffffff"/>
+</svg>
