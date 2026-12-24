@@ -78,9 +78,11 @@
       </button>
       <button type="button" class="mobile-sec-btn active" data-mob-sec="pool">
         <span class="dot-mini dot-pool"></span>Next <span id="mob-count-pool" class="count-muted">0</span>
+        <span id="mobDirtyPool" class="tab-dirty-dot" hidden title="存在待排分组"></span>
       </button>
       <button type="button" class="mobile-sec-btn" data-mob-sec="ice">
         <span class="dot-mini dot-ice"></span>Later <span id="mob-count-ice" class="count-muted">0</span>
+        <span id="mobDirtyIce" class="tab-dirty-dot" hidden title="存在待排分组"></span>
       </button>
     </div>
 
@@ -113,11 +115,13 @@
               <span class="dot-mini dot-pool"></span>
               <span>Next</span>
               <span id="count-pool" class="count-muted">0</span>
+              <span id="tabDirtyPool" class="tab-dirty-dot" hidden title="存在待排分组"></span>
             </button>
             <button id="tabBtnIce" type="button" class="seg-btn" data-action="switch-right-tab" data-tab="ice">
               <span class="dot-mini dot-ice"></span>
               <span>Later</span>
               <span id="count-ice" class="count-muted">0</span>
+              <span id="tabDirtyIce" class="tab-dirty-dot" hidden title="存在待排分组"></span>
             </button>
           </div>
 

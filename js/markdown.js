@@ -51,6 +51,7 @@
       detail: detail,
       done: sec === 'done' ? true : Boolean(item.done),
       polish: sec === 'done' ? false : Boolean(item.polish),
+      dirty: sec === 'done' ? false : Boolean(item.dirty),
       completedDate: sec === 'done' ? (item.completedDate || '') : '',
       tags: mergedTags
     };
@@ -132,6 +133,7 @@
 
         var isDoneBox = false;
         var isPolish = false;
+        var isDirty = false;
         var completedDate = '';
 
         var keepParsingPrefix = true;
@@ -147,6 +149,12 @@
           if (polMatch) {
             isPolish = true;
             body = body.slice(polMatch[0].length);
+            keepParsingPrefix = true;
+          }
+          var dirtyMatch = body.match(/^\[(待排|脏)\]\s*/);
+          if (dirtyMatch) {
+            isDirty = true;
+            body = body.slice(dirtyMatch[0].length);
             keepParsingPrefix = true;
           }
         }
@@ -166,6 +174,7 @@
           tags: extracted.tags,
           done: effectiveSec === 'done',
           polish: isPolish,
+          dirty: isDirty,
           completedDate: completedDate,
           _targetSec: effectiveSec
         };
@@ -198,6 +207,10 @@
 
     if (item.polish && sec !== 'done') {
       parts.push('[待润色]');
+    }
+
+    if (item.dirty && sec !== 'done') {
+      parts.push('[待排]');
     }
 
     (item.tags || []).forEach(function (t) {

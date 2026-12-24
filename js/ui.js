@@ -18,6 +18,7 @@
     editingId: null,
     draftSection: 'pool',
     draftPolish: false,
+    draftDirty: true,
     draftTitle: '',
     draftDetail: '',
     draftTags: [],
@@ -230,6 +231,7 @@
       '<article class="idea-card" data-drag-kind="item" data-card-id="' + escHtml(item.id) + '" data-card-sec="' + sec + '" data-card-group="' + escHtml(groupKey || '') + '">' +
         '<div class="card-head">' +
           '<div class="card-title-wrap">' +
+            (item.dirty ? '<span class="card-dirty-dot" title="待排"></span>' : '') +
             (item.polish ? '<span class="card-polish-dot"></span>' : '') +
             '<span class="card-title">' + escHtml(item.text) + '</span>' +
           '</div>' +
@@ -259,6 +261,7 @@
         '<div class="group-card-head">' +
           '<div class="group-card-head-left">' +
             badgeHtml +
+            (group.isDirty ? '<span class="group-dirty-dot" title="组内有 ' + group.dirtyCount + ' 项待排"></span>' : '') +
             '<span class="count-muted">' + group.count + '</span>' +
           '</div>' +
           '<span class="group-rank">#' + (index + 1) + '</span>' +
@@ -316,6 +319,23 @@
     if (mobPoolEl) mobPoolEl.textContent = String((s.board.pool || []).length);
     if (mobIceEl) mobIceEl.textContent = String((s.board.ice || []).length);
 
+    var poolDirtyCount = Store.countDirtyInSection('pool');
+    var iceDirtyCount = Store.countDirtyInSection('ice');
+    var tabDirtyPoolEl = document.getElementById('tabDirtyPool');
+    var tabDirtyIceEl = document.getElementById('tabDirtyIce');
+    var mobDirtyPoolEl = document.getElementById('mobDirtyPool');
+    var mobDirtyIceEl = document.getElementById('mobDirtyIce');
+    if (tabDirtyPoolEl) {
+      tabDirtyPoolEl.hidden = poolDirtyCount === 0;
+      tabDirtyPoolEl.title = '有 ' + poolDirtyCount + ' 项待排';
+    }
+    if (tabDirtyIceEl) {
+      tabDirtyIceEl.hidden = iceDirtyCount === 0;
+      tabDirtyIceEl.title = '有 ' + iceDirtyCount + ' 项待排';
+    }
+    if (mobDirtyPoolEl) mobDirtyPoolEl.hidden = poolDirtyCount === 0;
+    if (mobDirtyIceEl) mobDirtyIceEl.hidden = iceDirtyCount === 0;
+
     var rightQuick = document.getElementById('quickbox-right');
     if (rightQuick) rightQuick.classList.toggle('open', Boolean(uiState.openQuickAddCols.right));
 
@@ -362,13 +382,18 @@
         detailHeaderEl.innerHTML = '<span class="count-muted">未选中分组</span>';
       } else {
         var canGroupPk = activeGroup.items.length >= 2;
+        var cleanBtnHtml = activeGroup.isDirty
+          ? '<button type="button" class="btn-clean-group" data-action="mark-group-clean" title="将组内 ' + activeGroup.dirtyCount + ' 项待排全部标记干净"><span class="dot-mini dot-dirty"></span>标记干净</button>'
+          : '<button type="button" class="btn-group-clean-state" data-action="mark-group-dirty" title="点击将整组标回待排">✓ 已干净</button>';
         detailHeaderEl.innerHTML =
           '<div class="detail-pane-title">' +
             '<button type="button" class="btn-ghost btn-compact mobile-back-btn" data-action="mobile-back-groups">← 分组</button>' +
             renderTagBadge(activeGroup.key, true) +
+            (activeGroup.isDirty ? '<span class="group-dirty-dot" title="组内有 ' + activeGroup.dirtyCount + ' 项待排"></span>' : '') +
             '<span class="count-muted">' + activeGroup.count + '</span>' +
           '</div>' +
           '<div class="detail-pane-actions">' +
+            cleanBtnHtml +
             '<button type="button" class="btn-ghost btn-compact" data-action="open-group-pk" ' + (canGroupPk ? '' : 'disabled style="opacity:0.45;"') + '>组内 PK</button>' +
             '<button type="button" class="col-quick-btn" data-action="toggle-col-quick" data-col="group" title="组内录入">＋</button>' +
           '</div>';
@@ -414,6 +439,7 @@
     return {
       section: uiState.draftSection,
       polish: uiState.draftPolish,
+      dirty: uiState.draftDirty,
       title: uiState.draftTitle,
       detail: uiState.draftDetail,
       tags: uiState.draftTags.slice()
@@ -438,6 +464,7 @@
 
     if (uiState.draftSection !== base.section) return true;
     if (uiState.draftPolish !== base.polish) return true;
+    if (uiState.draftDirty !== base.dirty) return true;
     if (!areTagListsEqual(uiState.draftTags, base.tags)) return true;
 
     if (uiState.drawerMode === 'create') {
@@ -456,6 +483,7 @@
     uiState.editingId = null;
     uiState.draftSection = defaultSection || Store.state.rightTab || 'pool';
     uiState.draftPolish = false;
+    uiState.draftDirty = true;
     var parsed = MD.extractInlineTags(prefillTitle || '');
     uiState.draftTitle = parsed.text;
     uiState.draftDetail = '';
@@ -478,6 +506,7 @@
     uiState.editingId = id;
     uiState.draftSection = found.section === 'done' ? 'pool' : found.section;
     uiState.draftPolish = Boolean(found.item.polish);
+    uiState.draftDirty = Boolean(found.item.dirty);
     uiState.draftTitle = found.item.text;
     uiState.draftDetail = found.item.detail || '';
     uiState.draftTags = (found.item.tags || []).slice();
@@ -651,9 +680,14 @@
               '<button type="button" class="seg-btn' + (uiState.draftSection === 'pool' ? ' active' : '') + '" data-action="set-draft-sec" data-sec="pool">Next</button>' +
               '<button type="button" class="seg-btn' + (uiState.draftSection === 'ice' ? ' active' : '') + '" data-action="set-draft-sec" data-sec="ice">Later</button>' +
             '</div>' +
-            '<button type="button" class="polish-toggle' + (uiState.draftPolish ? ' active' : '') + '" data-action="toggle-draft-polish">' +
-              '<span class="dot-mini dot-polish"></span>待润色' +
-            '</button>' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              '<button type="button" class="polish-toggle dirty-toggle' + (uiState.draftDirty ? ' active' : '') + '" data-action="toggle-draft-dirty">' +
+                '<span class="dot-mini dot-dirty"></span>待排' +
+              '</button>' +
+              '<button type="button" class="polish-toggle' + (uiState.draftPolish ? ' active' : '') + '" data-action="toggle-draft-polish">' +
+                '<span class="dot-mini dot-polish"></span>待润色' +
+              '</button>' +
+            '</div>' +
           '</div>'
         ) : '') +
         '<div>' +
@@ -938,6 +972,7 @@
       Store.createIdea({
         section: uiState.draftSection,
         polish: uiState.draftPolish,
+        dirty: uiState.draftDirty,
         text: rawTitle,
         detail: uiState.draftDetail,
         tags: uiState.draftTags
@@ -945,9 +980,11 @@
     } else if (uiState.drawerMode === 'detail' && uiState.editingId) {
       var found = Store.findItemById(uiState.editingId);
       var targetSec = (found && found.section === 'done') ? 'done' : uiState.draftSection;
+      var dirtyManuallyChanged = uiState.draftBaseline && uiState.draftDirty !== uiState.draftBaseline.dirty;
       Store.updateIdea(uiState.editingId, {
         section: targetSec,
         polish: uiState.draftPolish,
+        dirty: dirtyManuallyChanged ? uiState.draftDirty : undefined,
         text: rawTitle,
         detail: uiState.draftDetail,
         tags: uiState.draftTags
@@ -1445,6 +1482,20 @@
       openArenaModal('champions', null);
     } else if (action === 'open-group-pk') {
       openArenaModal('group', Store.state.selectedGroup);
+    } else if (action === 'mark-group-clean') {
+      var cleanSec = Store.state.rightTab === 'ice' ? 'ice' : 'pool';
+      if (Store.state.selectedGroup) {
+        Store.setGroupDirty(cleanSec, Store.state.selectedGroup, false);
+      }
+    } else if (action === 'mark-group-dirty') {
+      var dirtySec = Store.state.rightTab === 'ice' ? 'ice' : 'pool';
+      if (Store.state.selectedGroup) {
+        Store.setGroupDirty(dirtySec, Store.state.selectedGroup, true);
+      }
+    } else if (action === 'toggle-draft-dirty') {
+      uiState.draftDirty = !uiState.draftDirty;
+      clearDiscardConfirm();
+      renderDrawer();
     } else if (action === 'toggle-col-quick') {
       var col = btn.getAttribute('data-col');
       uiState.openQuickAddCols[col] = !uiState.openQuickAddCols[col];

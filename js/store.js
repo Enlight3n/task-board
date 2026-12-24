@@ -708,6 +708,7 @@
       text: payload.text || '',
       detail: payload.detail || '',
       polish: Boolean(payload.polish),
+      dirty: payload.dirty !== undefined ? Boolean(payload.dirty) : (sec !== 'done'),
       tags: payload.tags || []
     }, sec);
 
@@ -725,15 +726,27 @@
     if (!found) return null;
 
     var targetSec = patch.section || found.section;
+    var nextTags = patch.tags !== undefined ? patch.tags : found.item.tags;
+    var prevGroup = getPrimaryGroup(found.item);
+    var nextGroup = (nextTags && nextTags.length > 0) ? nextTags[0] : UNGROUPED_KEY;
+    var groupChanged = prevGroup !== nextGroup;
+    var sectionChanged = targetSec !== found.section;
+    var nextDirty = targetSec === 'done'
+      ? false
+      : (patch.dirty !== undefined
+          ? Boolean(patch.dirty)
+          : ((groupChanged || sectionChanged) ? true : Boolean(found.item.dirty)));
+
     var updated = MD.normalizeItem({
       id: found.item.id,
       text: patch.text !== undefined ? patch.text : found.item.text,
       detail: patch.detail !== undefined ? patch.detail : found.item.detail,
       polish: patch.polish !== undefined ? patch.polish : found.item.polish,
+      dirty: nextDirty,
       completedDate: targetSec === 'done'
         ? (found.item.completedDate || todayIsoDate())
         : '',
-      tags: patch.tags !== undefined ? patch.tags : found.item.tags
+      tags: nextTags
     }, targetSec);
 
     updated.tags.forEach(function (t) {
@@ -762,10 +775,14 @@
     if (targetSec === 'done') {
       moving.done = true;
       moving.polish = false;
+      moving.dirty = false;
       moving.completedDate = moving.completedDate || todayIsoDate();
     } else {
       moving.done = false;
       moving.completedDate = '';
+      if (found.section !== targetSec) {
+        moving.dirty = true;
+      }
     }
 
     var destList = state.board[targetSec];
@@ -840,15 +857,61 @@
 
     return orderedKeys.map(function (k) {
       var arr = buckets[k];
+      var dirtyCount = 0;
+      for (var d = 0; d < arr.length; d++) {
+        if (arr[d].dirty) dirtyCount++;
+      }
       return {
         key: k,
         label: k === UNGROUPED_KEY ? '未分组' : k,
         isUngrouped: k === UNGROUPED_KEY,
         items: arr,
         head: arr[0],
-        count: arr.length
+        count: arr.length,
+        dirtyCount: dirtyCount,
+        isDirty: dirtyCount > 0
       };
     });
+  }
+
+  function countDirtyInSection(section) {
+    var arr = state.board[section] || [];
+    var n = 0;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].dirty) n++;
+    }
+    return n;
+  }
+
+  function hasDirtyInSection(section) {
+    return countDirtyInSection(section) > 0;
+  }
+
+  function setGroupDirty(section, groupKey, isDirty) {
+    if (!section || section === 'done' || !groupKey) return 0;
+    var arr = state.board[section] || [];
+    var targetVal = Boolean(isDirty);
+    var changed = 0;
+
+    for (var i = 0; i < arr.length; i++) {
+      if (getPrimaryGroup(arr[i]) === groupKey && Boolean(arr[i].dirty) !== targetVal) {
+        changed++;
+      }
+    }
+    if (changed === 0) return 0;
+
+    var prevSnap = deepClone(state.board);
+    for (var j = 0; j < arr.length; j++) {
+      if (getPrimaryGroup(arr[j]) === groupKey) {
+        arr[j].dirty = targetVal;
+      }
+    }
+
+    var label = groupKey === UNGROUPED_KEY ? '未分组' : ('#' + groupKey);
+    var actionText = targetVal ? ('已标脏分组 ' + label) : ('已将分组 ' + label + ' 标记干净');
+    pushUndo(actionText, prevSnap);
+    persistCurrentBoard(actionText, false);
+    return changed;
   }
 
   function ensureTagOrderIncludes(keys) {
@@ -959,9 +1022,11 @@
     if (targetSec === 'done') {
       moving.done = true;
       moving.polish = false;
+      moving.dirty = false;
       moving.completedDate = moving.completedDate || todayIsoDate();
     } else {
       moving.done = false;
+      moving.dirty = true;
       moving.completedDate = '';
     }
 
@@ -1333,6 +1398,9 @@
     UNGROUPED_KEY: UNGROUPED_KEY,
     getPrimaryGroup: getPrimaryGroup,
     getGroupedItems: getGroupedItems,
+    countDirtyInSection: countDirtyInSection,
+    hasDirtyInSection: hasDirtyInSection,
+    setGroupDirty: setGroupDirty,
     setRightTab: setRightTab,
     setSelectedGroup: setSelectedGroup,
     reorderGroup: reorderGroup,
